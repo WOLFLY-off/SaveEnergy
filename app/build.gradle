@@ -1,0 +1,18 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.saveenergy.app'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.saveenergy.app'
+        minSdk 26
+        targetSdk 34
+        // при каждой новой версии увеличивай эти числа
+        versionCode 1
+        versionName '1.0'
+    }
+    signingConfigs { fixed {
+        storeFile file('release.p12'); storeType 'pkcs12'
+        storePassword 'saveenergy'; keyAlias 'se'; keyPassword 'saveenergy'
+    } }
+    buildTypes { debug { signingConfig signingConfigs.fixed } }
+}

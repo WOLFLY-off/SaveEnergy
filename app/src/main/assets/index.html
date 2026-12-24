@@ -1,0 +1,69 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SaveEnergy</title><style>
+:root{--bg:#fff;--card:#fff4ea;--ink:#2a1a0e;--mut:#8a7260;--line:#ffd9b8;--acc:#ff6a00}
+.dark{--bg:#17110d;--card:#251b14;--ink:#fff1e6;--mut:#bba391;--line:#4a3425;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 sans-serif}
+main{padding:14px 14px 150px}h1{color:var(--acc);margin:4px 0 12px}
+button,input,select,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px}
+input:not([type=range]):not([type=checkbox]),select,textarea{width:100%;margin:5px 0}
+.on,.main{background:var(--acc);color:#fff;border-color:var(--acc)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}.grid button{text-align:left;overflow:hidden}
+.grid img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:8px}small{display:block;color:var(--mut)}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--bg);border-top:1px solid var(--line)}
+nav button{flex:1;border:0;background:none;color:var(--mut);padding:13px}nav .act{color:var(--acc)}
+svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#fab{position:fixed;left:16px;bottom:74px;width:60px;height:60px;border-radius:50%;font-size:32px;padding:0}
+dialog{width:92vw;max-height:88vh;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:18px}
+dialog img{max-width:100%;max-height:200px}label{display:block;margin:8px 0}dialog button{margin:4px 4px 4px 0}
+</style></head><body><main id="v"></main><button id="fab" class="main" aria-label="Добавить">+</button><nav id="nav"></nav><dialog id="d"></dialog><script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),uid=()=>Date.now()+'-'+Math.random().toString(36).slice(2);
+const TAGS=['кислый','сладкий','ягодный','цитрусовый','тропический','классический','без сахара'];
+const IC={home:'M3 11l9-8 9 8M5 10v11h14V10',want:'M6 3h12v18l-6-4-6 4z',stat:'M4 21V11M12 21V3M20 21v-7',set:'M4 7h16M4 17h16M9 4v6M15 14v6'};
+let db,items=[],folders=[],tab='home',open=null,q='',sort='new';
+const req=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+const write=(store,fn)=>new Promise((ok,no)=>{const t=db.transaction(store,'readwrite');fn(t.objectStore(store));t.oncomplete=ok;t.onabort=()=>no(t.error)});
+async function reload(){items=await req(db.transaction('items').objectStore('items').getAll());folders=(await req(db.transaction('folders').objectStore('folders').getAll())).map(f=>f.name).sort();draw()}
+const sorted=a=>a.sort((x,y)=>sort=='top'?y.rating-x.rating:sort=='az'?x.name.localeCompare(y.name):y.created-x.created);
+const cards=a=>'<div class="grid">'+sorted(a).map(i=>`<button data-id="${esc(i.id)}">${i.img?`<img src="${esc(i.img)}">`:''}<b>${esc(i.name)}</b><small>${esc(i.folder)}</small><small>${i.fav?'★ ':''}${i.want?'хочу':i.rating+'/10'}</small></button>`).join('')+'</div>';
+function draw(){
+document.body.className=localStorage.theme=='dark'?'dark':'';
+$('#nav').innerHTML=Object.keys(IC).map((k,n)=>`<button data-tab="${k}" class="${k==tab?'act':''}" aria-label="${['Главная','Хочу попробовать','Статистика','Настройки'][n]}"><svg viewBox="0 0 24 24"><path d="${IC[k]}"/></svg></button>`).join('');
+$('#fab').hidden=tab=='set'||tab=='stat';
+const v=$('#v');
+if(tab=='home'){v.innerHTML=`<input id="q" placeholder="Поиск" value="${esc(q)}"><select id="sort"><option value="new">Сначала новые</option><option value="top">По оценке</option><option value="az">По алфавиту</option></select><div id="list"></div>`;$('#sort').value=sort;list()}
+else if(tab=='want')v.innerHTML='<h1>Хочу попробовать</h1>'+cards(items.filter(i=>i.want));
+else if(tab=='stat'){const a=items.filter(i=>!i.want);v.innerHTML=`<h1>Статистика</h1><p>Попробовано: ${a.length}<br>Средняя оценка: ${a.length?(a.reduce((s,i)=>s+i.rating,0)/a.length).toFixed(1):'—'}</p>${folders.map(f=>`<p>${esc(f)}: ${a.filter(i=>i.folder==f).length}</p>`).join('')}<h3>Топ-5</h3>`+cards([...a].sort((x,y)=>y.rating-x.rating).slice(0,5))}
+else v.innerHTML=`<h1>Настройки</h1><label>Тема<select id="theme"><option value="light">Светлая</option><option value="dark">Тёмная</option></select></label><p>Коллекция хранится только на этом устройстве. Скачивай копию, чтобы не потерять её.</p><button class="main" data-act="exp">Скачать сохранение</button><label>Загрузить сохранение<input type="file" id="imp"></label>`,$('#theme').value=localStorage.theme||'light'}
+function list(){const all=items.filter(i=>!i.want),s=q.toLowerCase(),el=$('#list');
+if(s)el.innerHTML=cards(items.filter(i=>[i.name,i.folder,...i.tags].join(' ').toLowerCase().includes(s)));
+else if(open===null)el.innerHTML='<div class="grid">'+[['all','Все',all.length],['fav','★ Избранное',items.filter(i=>i.fav).length],...folders.map(f=>['f:'+f,f,all.filter(i=>i.folder==f).length])].map(([k,n,c])=>`<button data-open="${esc(k)}">📁 <b>${esc(n)}</b><small>${c}</small></button>`).join('')+'</div>';
+else{const a=open=='all'?all:open=='fav'?items.filter(i=>i.fav):all.filter(i=>i.folder==open.slice(2));
+el.innerHTML=`<button data-act="back">← Папки</button> ${open.startsWith('f:')&&!items.some(i=>i.folder==open.slice(2))?'<button data-act="rmf">Удалить пустую папку</button>':''}`+cards(a)}}
+const d=$('#d');
+function menu(){d.innerHTML='<button class="main" data-act="add">Новый энергос</button><button data-act="folder">Новая папка</button><button data-act="close">Отмена</button>';d.showModal()}
+function folderForm(){d.innerHTML='<h3>Новая папка</h3><input id="fn" placeholder="Например, фирма"><p id="err"></p><button class="main" id="ok">Создать</button><button data-act="close">Отмена</button>';
+$('#ok').onclick=async()=>{const name=$('#fn').value.trim();if(!name)return $('#err').textContent='Впиши название';await write('folders',s=>s.put({name}));d.close();reload()}}
+function edit(i){const n=!i;if(n&&!folders.length){folderForm();$('#err').textContent='Сначала создай хотя бы одну папку';return}
+i=i||{id:uid(),created:Date.now(),rating:7,tags:[],want:tab=='want',folder:open&&open.startsWith('f:')?open.slice(2):folders[0]};
+let img=i.img,busy=false;
+d.innerHTML=`<img id="pv" src="${esc(img||'')}"><label>Фото<input type="file" id="ph" accept="image/*"></label><input id="nm" placeholder="Название вкуса" value="${esc(i.name)}"><select id="fo">${folders.map(f=>`<option>${esc(f)}</option>`).join('')}</select><label>Оценка: <b id="rv">${i.rating}</b>/10<input type="range" id="rt" min="1" max="10" value="${i.rating}"></label>${TAGS.map(t=>`<button data-tag="${t}" class="${i.tags.includes(t)?'on':''}">${t}</button>`).join('')}<textarea id="nt" rows="4" placeholder="Впечатление">${esc(i.note)}</textarea><label><input type="checkbox" id="fv" ${i.fav?'checked':''}> Избранное</label><label><input type="checkbox" id="wt" ${i.want?'checked':''}> Хочу попробовать</label><p id="err"></p><button class="main" id="ok">Сохранить</button><button data-act="close">Закрыть</button>${n?'':'<button id="del">Удалить</button>'}`;
+$('#fo').value=i.folder;d.showModal();
+$('#rt').oninput=e=>$('#rv').textContent=e.target.value;
+$('#ph').onchange=e=>{const f=e.target.files[0];if(!f)return;busy=true;const u=URL.createObjectURL(f),m=new Image();m.onload=()=>{const k=Math.min(1,900/Math.max(m.width,m.height)),c=document.createElement('canvas');c.width=m.width*k;c.height=m.height*k;c.getContext('2d').drawImage(m,0,0,c.width,c.height);img=c.toDataURL('image/jpeg',.8);$('#pv').src=img;busy=false;URL.revokeObjectURL(u)};m.onerror=()=>{busy=false;$('#err').textContent='Не удалось открыть фото'};m.src=u};
+$('#ok').onclick=async()=>{const name=$('#nm').value.trim();if(!name||busy)return $('#err').textContent=busy?'Фото ещё загружается':'Впиши название';
+try{await write('items',s=>s.put({...i,name,img,folder:$('#fo').value,rating:+$('#rt').value,note:$('#nt').value,fav:$('#fv').checked,want:$('#wt').checked,tags:[...d.querySelectorAll('[data-tag].on')].map(b=>b.dataset.tag)}));d.close();reload()}catch(e){$('#err').textContent='Не сохранилось, проверь свободное место'}};
+if(!n)$('#del').onclick=async e=>{if(e.target.textContent!='Точно удалить?')return e.target.textContent='Точно удалить?';await write('items',s=>s.delete(i.id));d.close();reload()}}
+function exp(){const data=JSON.stringify({version:2,folders,items}),name='SaveEnergy-'+new Date().toISOString().slice(0,10)+'.json';
+if(window.Android)return Android.save(name,data);const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data]));a.download=name;a.click()}
+async function imp(f){try{const x=JSON.parse(await f.text());if(!Array.isArray(x.items))throw 0;
+const have=new Set(items.map(i=>i.id)),add=x.items.filter(i=>i.id&&!have.has(i.id)).map(i=>({...i,name:String(i.name||''),folder:String(i.folder||i.brand||'Без папки'),rating:Number(i.rating)||0,tags:Array.isArray(i.tags)?i.tags:[],created:Number(i.created)||Date.now()}));
+await write('folders',s=>[...(x.folders||[]),...add.map(i=>i.folder)].forEach(n=>s.put({name:String(n)})));await write('items',s=>add.forEach(i=>s.put(i)));await reload();alert('Добавлено: '+add.length)}catch(e){alert('Не получилось прочитать файл сохранения')}}
+$('#fab').onclick=menu;
+document.onclick=async e=>{const b=e.target.closest('button');if(!b)return;const x=b.dataset;
+if(x.tag)b.classList.toggle('on');else if(x.tab){tab=x.tab;open=null;q='';draw()}else if('open'in x){open=x.open;list()}else if(x.id)edit(items.find(i=>i.id==x.id));
+else if(x.act=='close')d.close();else if(x.act=='add'){d.close();edit()}else if(x.act=='folder')folderForm();else if(x.act=='back'){open=null;list()}else if(x.act=='exp')exp();
+else if(x.act=='rmf'){await write('folders',s=>s.delete(open.slice(2)));open=null;reload()}};
+document.oninput=e=>{if(e.target.id=='q'){q=e.target.value;list()}};
+document.onchange=e=>{const t=e.target;if(t.id=='sort'){sort=t.value;list()}if(t.id=='theme'){localStorage.theme=t.value;draw()}if(t.id=='imp'&&t.files[0])imp(t.files[0])};
+const o=indexedDB.open('saveenergy',1);o.onupgradeneeded=()=>{o.result.createObjectStore('items',{keyPath:'id'});o.result.createObjectStore('folders',{keyPath:'name'})};
+req(o).then(r=>{db=r;reload()},()=>$('#v').textContent='Не удалось открыть хранилище');
+</script></body></html>
